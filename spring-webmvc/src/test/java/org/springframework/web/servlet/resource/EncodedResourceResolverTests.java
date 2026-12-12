@@ -155,6 +155,49 @@ public class EncodedResourceResolverTests {
 		assertEquals(getResource(file).getFilename(), resolved.getFilename());
 	}
 
+	@Test
+	public void resolveGzippedWithCaseAndParameters() {
+		String file = "js/foo.js";
+		for (String acceptEncoding : new String[] {"GZIP", "gzip;q=1.0", "deflate, gzip ; q=0.8"}) {
+			MockHttpServletRequest request = new MockHttpServletRequest("GET", "/js/foo.js");
+			request.addHeader("Accept-Encoding", acceptEncoding);
+			Resource resolved = this.resolver.resolveResource(request, file, this.locations);
+
+			assertEquals(acceptEncoding, getResource(file + ".gz").getDescription(), resolved.getDescription());
+			assertTrue(acceptEncoding, resolved instanceof HttpResource);
+		}
+	}
+
+	@Test
+	public void resolveWithAcceptEncodingSubstringDoesNotMatch() {
+		String file = "js/foo.js";
+		for (String acceptEncoding : new String[] {"xgzip", "gzip-not", "x-gzip-compat", "identity, nogzip"}) {
+			MockHttpServletRequest request = new MockHttpServletRequest("GET", "/js/foo.js");
+			request.addHeader("Accept-Encoding", acceptEncoding);
+			Resource resolved = this.resolver.resolveResource(request, file, this.locations);
+
+			assertEquals(acceptEncoding, getResource(file).getDescription(), resolved.getDescription());
+			assertFalse(acceptEncoding, resolved instanceof HttpResource);
+		}
+	}
+
+	@Test
+	public void resolveFromCacheNotPoisonedByAcceptEncodingSubstring() {
+		String file = "js/foo.js";
+
+		// 1. Resolve with a coding that only contains "gzip" as a substring
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/js/foo.js");
+		request.addHeader("Accept-Encoding", "xgzip");
+		this.resolver.resolveResource(request, file, this.locations);
+
+		// 2. A client without Accept-Encoding must not get a cached gzip variant
+		request = new MockHttpServletRequest("GET", "/js/foo.js");
+		Resource resolved = this.resolver.resolveResource(request, file, this.locations);
+
+		assertEquals(getResource(file).getDescription(), resolved.getDescription());
+		assertFalse(resolved instanceof HttpResource);
+	}
+
 	private Resource getResource(String filePath) {
 		return new ClassPathResource("test/" + filePath, getClass());
 	}
