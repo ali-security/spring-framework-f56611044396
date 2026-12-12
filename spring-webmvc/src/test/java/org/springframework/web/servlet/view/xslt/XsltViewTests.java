@@ -34,6 +34,7 @@ import org.dom4j.io.SAXReader;
 
 import org.junit.Test;
 
+import org.springframework.context.ApplicationContextException;
 import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -189,6 +190,53 @@ public class XsltViewTests {
 		assertEquals("ID incorrect.", id, idElem.getText());
 		assertEquals("Name incorrect.", name, nameElem.getText());
 		assertEquals("Price incorrect.", price, priceElem.getText());
+	}
+
+	@Test
+	public void invalidStylesheetLocation() {
+		String[] locations = {"../products.xsl", "/../products.xsl", "..\\products.xsl",
+				"%2e%2e/products.xsl", "%252e%252e/products.xsl", "/%2e%2e/products.xsl",
+				"classpath:../products.xsl", "file:../products.xsl",
+				"/WEB-INF/xsl/../../../products.xsl", "/WEB-INF/xsl/%2e%2e/%2e%2e/%2e%2e/products.xsl"};
+		for (String location : locations) {
+			try {
+				getXsltView(location);
+				fail("Expected ApplicationContextException for location '" + location + "'");
+			}
+			catch (ApplicationContextException ex) {
+				assertTrue(location + ": " + ex.getMessage(),
+						ex.getMessage().startsWith("Invalid XSLT stylesheet location"));
+			}
+		}
+	}
+
+	@Test
+	public void validStylesheetLocationWithinWebInfOrMetaInf() {
+		String[] locations = {"/WEB-INF/xsl/products.xsl", "/META-INF/xsl/products.xsl",
+				"/web-inf/xsl/products.xsl", "/WEB-INF/xsl/../xsl/products.xsl"};
+		for (String location : locations) {
+			try {
+				getXsltView(location);
+				fail("Expected missing stylesheet for location '" + location + "'");
+			}
+			catch (ApplicationContextException ex) {
+				assertTrue(location + ": " + ex.getMessage(),
+						ex.getMessage().startsWith("Can't load XSLT stylesheet"));
+			}
+		}
+	}
+
+	@Test
+	public void validPrefixedStylesheetLocation() {
+		assertNotNull(getXsltView("classpath:org/springframework/web/servlet/view/xslt/products.xsl"));
+		assertNotNull(getXsltView("classpath:/org/springframework/web/servlet/view/xslt/products.xsl"));
+		try {
+			getXsltView("file:products.xsl");
+			fail("Expected missing stylesheet for 'file:products.xsl'");
+		}
+		catch (ApplicationContextException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().startsWith("Can't load XSLT stylesheet"));
+		}
 	}
 
 	private XsltView getXsltView(String templatePath) {
